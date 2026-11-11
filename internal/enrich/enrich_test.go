@@ -20,6 +20,12 @@ func TestLocation(t *testing.T) {
 		{"Dublin", "", "", "Dublin"},
 		{"Come join us in Dublin", "", "", "Come join us in Dublin"},
 		{"", "", "", ""},
+		{"Berlin, DE", "", "", "Berlin"},
+		{"Amsterdam, NL", "", "", "Amsterdam"},
+		{"Pune, IN", "", "", "Pune"},
+		{"Wilmington, DE, United States", "", "US", "Wilmington"},
+		{"Austin, TX", "", "US", "Austin"},
+		{"Toronto, ON", "", "CA", "Toronto"},
 	}
 	for _, c := range cases {
 		country, city := Location(c.raw, c.hint)
@@ -33,7 +39,9 @@ func TestWorkMode(t *testing.T) {
 	cases := []struct{ raw, hint, want string }{
 		{"Remote - US", "", "remote"},
 		{"New York (Hybrid)", "", "hybrid"},
-		{"Seattle, WA", "", "onsite"},
+		{"Seattle, WA", "", "unknown"},
+		{"Seattle, WA (On-site)", "", "onsite"},
+		{"Software Engineer (Remote) | Austin, TX", "", "remote"},
 		{"Seattle, WA", "remote", "remote"},
 		{"北京（远程）", "", "remote"},
 		{"", "", "unknown"},
@@ -116,6 +124,8 @@ func TestParseSalary(t *testing.T) {
 		{"Hourly rate: $45 - $60", "US", &model.Salary{Min: 45, Max: 60, Currency: "USD", Period: "hour"}},
 		{"CA$110,000 to CA$140,000", "", &model.Salary{Min: 110000, Max: 140000, Currency: "CAD", Period: "year"}},
 		{"$95,000 - $120,000", "CA", &model.Salary{Min: 95000, Max: 120000, Currency: "CAD", Period: "year"}},
+		{"$140,000 - $180,000 CAD", "", &model.Salary{Min: 140000, Max: 180000, Currency: "CAD", Period: "year"}},
+		{"USD $100,000 - $120,000", "CA", &model.Salary{Min: 100000, Max: 120000, Currency: "USD", Period: "year"}},
 		{"We raised $300 - $400 million.", "US", nil},
 		{"no pay info", "US", nil},
 	}
@@ -136,6 +146,9 @@ func TestEnrichUsesConnectorSalaryAndGroupKey(t *testing.T) {
 	}
 	if f.GroupKey != "42|software engineer|US" {
 		t.Fatalf("group key = %q", f.GroupKey)
+	}
+	if f.WorkMode != "remote" {
+		t.Fatalf("work mode = %q, want remote", f.WorkMode)
 	}
 	if *f.Country != "US" || *f.City != "Austin" || f.RoleFamily != "swe" {
 		t.Fatalf("fields = %+v", f)

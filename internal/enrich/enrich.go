@@ -24,7 +24,7 @@ type Fields struct {
 func Enrich(employerID int64, j model.RawJob) Fields {
 	country, city := Location(j.Location, j.CountryHint)
 	f := Fields{
-		WorkMode:   WorkMode(j.Location, j.WorkModeHint),
+		WorkMode:   WorkMode(j.Title+" | "+j.Location, j.WorkModeHint),
 		RoleFamily: RoleFamily(j.Title),
 		HireType:   HireType(j.Title, j.Description),
 		Salary:     j.Salary,
@@ -46,14 +46,19 @@ func Enrich(employerID int64, j model.RawJob) Fields {
 // ---- location ----
 
 var (
-	usStateRE  = regexp.MustCompile(`,\s*(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b`)
-	caProvRE   = regexp.MustCompile(`,\s*(ON|BC|QC|AB|MB|NS|NB|NL|PE|SK)\b`)
-	usWordRE   = regexp.MustCompile(`(?i)\b(united states|usa)\b|\bu\.s\.`)
-	usCodeRE   = regexp.MustCompile(`(?:^|[\s(-])US(?:$|[\s),])`) // case-sensitive: "join us" must not match
-	caWordRE   = regexp.MustCompile(`(?i)\bcanada\b`)
-	cnWordRE   = regexp.MustCompile(`(?i)\bchina\b|\bprc\b|中国`)
-	citySepRE  = regexp.MustCompile(`\s*[,/|·(（]\s*|\s+-\s+`)
-	countryMap = map[string]string{
+	// Codes that are both a US state / CA province and an ISO country code
+	// (DE=Germany, IN=India, IL=Israel, NL=Netherlands, ...). They only count
+	// as US/CA when a known city or an explicit country name corroborates.
+	ambiguousUS = map[string]bool{"AL": true, "AR": true, "AZ": true, "CO": true, "DE": true, "GA": true, "ID": true, "IL": true, "IN": true, "KY": true, "LA": true, "MA": true, "MD": true, "ME": true, "MN": true, "MO": true, "MS": true, "MT": true, "NE": true, "PA": true, "SC": true, "SD": true, "TN": true, "VA": true}
+	ambiguousCA = map[string]bool{"NL": true, "PE": true, "SK": true, "NU": true}
+	usStateRE   = regexp.MustCompile(`,\s*(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b`)
+	caProvRE    = regexp.MustCompile(`,\s*(ON|BC|QC|AB|MB|NS|NB|NL|PE|SK|NU)\b`)
+	usWordRE    = regexp.MustCompile(`(?i)\b(united states|usa)\b|\bu\.s\.`)
+	usCodeRE    = regexp.MustCompile(`(?:^|[\s(-])US(?:$|[\s),])`) // case-sensitive: "join us" must not match
+	caWordRE    = regexp.MustCompile(`(?i)\bcanada\b`)
+	cnWordRE    = regexp.MustCompile(`(?i)\bchina\b|\bprc\b|中国`)
+	citySepRE   = regexp.MustCompile(`\s*[,/|·(（]\s*|\s+-\s+`)
+	countryMap  = map[string]string{
 		"united states": "US", "usa": "US", "us": "US",
 		"canada": "CA", "ca": "CA",
 		"china": "CN", "cn": "CN", "中国": "CN",
@@ -76,9 +81,9 @@ func Location(raw, countryHint string) (country, city string) {
 			country = "CA"
 		case usWordRE.MatchString(raw), usCodeRE.MatchString(raw):
 			country = "US"
-		case caProvRE.MatchString(raw):
+		case suffixCode(caProvRE, ambiguousCA, raw):
 			country = "CA"
-		case usStateRE.MatchString(raw):
+		case suffixCode(usStateRE, ambiguousUS, raw):
 			country = "US"
 		case containsAny(lower, cnCities):
 			country = "CN"
@@ -93,6 +98,17 @@ func Location(raw, countryHint string) (country, city string) {
 		city = first
 	}
 	return country, city
+}
+
+// suffixCode reports whether raw ends a segment with an unambiguous state or
+// province code matched by re.
+func suffixCode(re *regexp.Regexp, ambiguous map[string]bool, raw string) bool {
+	for _, m := range re.FindAllStringSubmatch(raw, -1) {
+		if !ambiguous[m[1]] {
+			return true
+		}
+	}
+	return false
 }
 
 func normCountry(s string) string {
@@ -114,6 +130,10 @@ func containsAny(s string, needles []string) bool {
 
 // ---- work mode ----
 
+var onsiteRE = regexp.MustCompile(`\bon-?site\b|\bon site\b|\bin[- ]office\b|现场办公`)
+
+// WorkMode reads remote/hybrid/onsite from the hint, else from explicit words
+// in raw (callers pass title and location). No evidence means "unknown".
 func WorkMode(raw, hint string) string {
 	if hint == "remote" || hint == "hybrid" || hint == "onsite" {
 		return hint
@@ -124,7 +144,7 @@ func WorkMode(raw, hint string) string {
 		return "hybrid"
 	case strings.Contains(l, "remote") || strings.Contains(l, "远程"):
 		return "remote"
-	case strings.TrimSpace(raw) != "":
+	case onsiteRE.MatchString(l):
 		return "onsite"
 	default:
 		return "unknown"
@@ -214,17 +234,29 @@ var salaryRE = regexp.MustCompile(`(?i)(c\$|ca\$|cad\s?|usd\s?|us\$|\$)\s?(\d{1,
 // ParseSalary extracts a USD/CAD range from posting text. Returns nil when the
 // numbers are ambiguous (neither clearly hourly nor clearly annual).
 func ParseSalary(text, country string) *model.Salary {
-	m := salaryRE.FindStringSubmatch(text)
-	if m == nil || m[6] != "" { // "$300 - $400 million" is not pay
+	idx := salaryRE.FindStringSubmatchIndex(text)
+	if idx == nil {
+		return nil
+	}
+	m := make([]string, len(idx)/2)
+	for i := range m {
+		if idx[2*i] >= 0 {
+			m[i] = text[idx[2*i]:idx[2*i+1]]
+		}
+	}
+	if m[6] != "" { // "$300 - $400 million" is not pay
 		return nil
 	}
 	lo, hi := num(m[2], m[3]), num(m[4], m[5])
 	if lo <= 0 || hi < lo {
 		return nil
 	}
-	cur := "USD"
-	if p := strings.ToLower(m[1]); strings.HasPrefix(p, "c") || country == "CA" {
-		cur = "CAD"
+	cur := currencyMarker(strings.ToLower(m[1]), text[:idx[0]], text[idx[1]:])
+	if cur == "" {
+		cur = "USD"
+		if country == "CA" {
+			cur = "CAD"
+		}
 	}
 	switch {
 	case hi < 300:
@@ -234,6 +266,29 @@ func ParseSalary(text, country string) *model.Salary {
 	default:
 		return nil
 	}
+}
+
+var (
+	curSuffixRE = regexp.MustCompile(`(?i)^\s*(usd|cad)\b`)
+	curPrefixRE = regexp.MustCompile(`(?i)\b(usd|cad)\s*$`)
+)
+
+// currencyMarker returns an explicit currency adjacent to the matched span
+// (its own prefix, a trailing code, or a code just before it), or "".
+func currencyMarker(prefix, before, after string) string {
+	switch {
+	case strings.HasPrefix(prefix, "c"):
+		return "CAD"
+	case strings.HasPrefix(prefix, "us"):
+		return "USD"
+	}
+	if m := curSuffixRE.FindStringSubmatch(after); m != nil {
+		return strings.ToUpper(m[1])
+	}
+	if m := curPrefixRE.FindStringSubmatch(before); m != nil {
+		return strings.ToUpper(m[1])
+	}
+	return ""
 }
 
 func num(digits, k string) float64 {
