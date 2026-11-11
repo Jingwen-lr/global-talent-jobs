@@ -65,7 +65,9 @@ func (q *Queries) StartCrawlRun(ctx context.Context, arg StartCrawlRunParams) (i
 const stats = `-- name: Stats :one
 SELECT
     (SELECT count(*) FROM employers)::bigint AS employers,
-    (SELECT count(*) FROM jobs WHERE status = 'open')::bigint AS open_jobs,
+    -- Same visibility rule as ListJobs: only boards read OK since fresh_after.
+    (SELECT count(*) FROM jobs j JOIN boards b ON b.id = j.board_id
+     WHERE j.status = 'open' AND b.last_ok_at > $1::timestamptz)::bigint AS open_jobs,
     (SELECT COALESCE(max(finished_at), 'epoch'::timestamptz) FROM crawl_runs)::timestamptz AS last_crawl_at
 `
 
@@ -75,8 +77,8 @@ type StatsRow struct {
 	LastCrawlAt time.Time `json:"last_crawl_at"`
 }
 
-func (q *Queries) Stats(ctx context.Context) (StatsRow, error) {
-	row := q.db.QueryRow(ctx, stats)
+func (q *Queries) Stats(ctx context.Context, freshAfter time.Time) (StatsRow, error) {
+	row := q.db.QueryRow(ctx, stats, freshAfter)
 	var i StatsRow
 	err := row.Scan(&i.Employers, &i.OpenJobs, &i.LastCrawlAt)
 	return i, err

@@ -98,3 +98,20 @@ func TestRevokedKeyIs401(t *testing.T) {
 		t.Fatalf("revoked key = %d", r.StatusCode)
 	}
 }
+
+func TestInvalidKeysAreChargedToIP(t *testing.T) {
+	_, q := newTestDB(t)
+	srv := limitedServer(t, q)
+	for i := 0; i < AnonDailyLimit; i++ {
+		if r := get(t, srv.URL+"/v1/stats", "Authorization", "Bearer gtj_guess"); r.StatusCode != 401 {
+			t.Fatalf("guess %d = %d, want 401", i, r.StatusCode)
+		}
+	}
+	r := get(t, srv.URL+"/v1/stats", "Authorization", "Bearer gtj_guess")
+	if r.StatusCode != 429 || r.Header.Get("Retry-After") == "" {
+		t.Fatalf("after %d bad keys = %d, want 429", AnonDailyLimit, r.StatusCode)
+	}
+	if r := get(t, srv.URL+"/v1/stats"); r.StatusCode != 429 {
+		t.Fatalf("anonymous call from same IP = %d, want 429 (shared ip principal)", r.StatusCode)
+	}
+}

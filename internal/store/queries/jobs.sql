@@ -24,7 +24,11 @@ ON CONFLICT (board_id, external_id) DO UPDATE SET
     sort_at = CASE WHEN EXCLUDED.posted_at IS NOT NULL AND EXCLUDED.posted_at <= EXCLUDED.last_seen_at
                    THEN EXCLUDED.posted_at ELSE jobs.first_seen_at END,
     status = 'open', closed_reason = NULL, missed_complete_reads = 0,
-    description = EXCLUDED.description, description_hash = EXCLUDED.description_hash,
+    -- Rewrite the (large) description only when its hash changed: avoids WAL
+    -- churn and TOAST bloat from re-writing identical text every crawl.
+    description = CASE WHEN jobs.description_hash IS NOT DISTINCT FROM EXCLUDED.description_hash
+                       THEN jobs.description ELSE EXCLUDED.description END,
+    description_hash = EXCLUDED.description_hash,
     group_key = EXCLUDED.group_key;
 
 -- name: ListOpenJobs :many
@@ -51,6 +55,9 @@ FROM jobs j
 JOIN boards b ON b.id = j.board_id
 JOIN employers e ON e.id = b.employer_id
 WHERE j.status = 'open'
+  -- Hide jobs of boards without a successful read since fresh_after (the API
+  -- passes now - 14 days): a permanently failing board never closes its jobs.
+  AND b.last_ok_at > sqlc.arg(fresh_after)::timestamptz
   AND (sqlc.narg(country)::text IS NULL OR j.country = sqlc.narg(country)::text)
   AND (sqlc.narg(role)::text IS NULL OR j.role_family = sqlc.narg(role)::text)
   AND (sqlc.narg(work_mode)::text IS NULL OR j.work_mode = sqlc.narg(work_mode)::text)

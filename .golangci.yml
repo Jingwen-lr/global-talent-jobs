@@ -13,7 +13,7 @@ linters:
       # tests: get() results are closed by the generic decode() helper, which bodyclose cannot see
       - path: _test\.go
         linters: [bodyclose]
-      # tests: http.Post to a local httptest URL
+      # tests: HTTP requests to a local httptest URL
       - path: _test\.go
         linters: [gosec]
-        text: G107
+        text: "G107|G704"

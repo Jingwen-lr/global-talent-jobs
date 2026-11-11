@@ -98,6 +98,45 @@ func TestJobsFiltersAndSearchEscapesWildcards(t *testing.T) {
 	}
 }
 
+func TestJobsFiltersAreCaseInsensitive(t *testing.T) {
+	_, q := newTestDB(t)
+	insertJobs(t, q, 2, func(i int) string { return fmt.Sprintf("Eng %d", i) }, "US", func(int) time.Time { return fixedNow })
+	srv := newTestServer(t, q)
+	for _, qs := range []string{"country=us", "country=Us", "role=SWE", "work_mode=OnSite", "hire_type=NEW_GRAD",
+		"country=us&role=Swe&work_mode=ONSITE&hire_type=New_Grad"} {
+		if lr := decode[listResp](t, get(t, srv.URL+"/v1/jobs?"+qs)); len(lr.Data) != 2 {
+			t.Errorf("%s matched %d, want 2", qs, len(lr.Data))
+		}
+	}
+}
+
+func TestJobsOfStaleBoardsAreHidden(t *testing.T) {
+	_, q := newTestDB(t)
+	ctx := t.Context()
+	insertJobs(t, q, 2, func(i int) string { return fmt.Sprintf("Fresh %d", i) }, "US", func(int) time.Time { return fixedNow })
+	emp, _ := q.UpsertEmployer(ctx, db.UpsertEmployerParams{DisplayName: "Gone", NormalizedName: "gone"})
+	b, _ := q.UpsertBoard(ctx, db.UpsertBoardParams{EmployerID: emp, Ats: "greenhouse", Token: "gone-renamed"})
+	markBoardOK(t, q, b, fixedNow.Add(-15*24*time.Hour)) // quarantined since: no OK read for 15 days
+	if err := q.UpsertJob(ctx, db.UpsertJobParams{BoardID: b, ExternalID: "x", Title: "Stale", Url: "https://x",
+		WorkMode: "onsite", RoleFamily: "swe", HireType: "new_grad", PostedAtSource: "inferred",
+		Now: fixedNow, SortAt: fixedNow}); err != nil {
+		t.Fatal(err)
+	}
+	srv := newTestServer(t, q)
+	lr := decode[listResp](t, get(t, srv.URL+"/v1/jobs"))
+	if len(lr.Data) != 2 {
+		t.Fatalf("jobs = %+v, want only the 2 fresh ones", lr.Data)
+	}
+	for _, j := range lr.Data {
+		if j.Title == "Stale" {
+			t.Fatalf("stale board's job listed: %+v", j)
+		}
+	}
+	if s := decode[map[string]any](t, get(t, srv.URL+"/v1/stats")); s["open_jobs"].(float64) != 2 {
+		t.Fatalf("open_jobs = %v, want 2", s["open_jobs"])
+	}
+}
+
 func TestJobsBadParamsAreProblems(t *testing.T) {
 	_, q := newTestDB(t)
 	srv := newTestServer(t, q)
@@ -151,6 +190,7 @@ func TestJobsCityAndSalaryFilters(t *testing.T) {
 	ctx := t.Context()
 	emp, _ := q.UpsertEmployer(ctx, db.UpsertEmployerParams{DisplayName: "Acme", NormalizedName: "acme"})
 	b, _ := q.UpsertBoard(ctx, db.UpsertBoardParams{EmployerID: emp, Ats: "greenhouse", Token: "acme"})
+	markBoardOK(t, q, b, fixedNow)
 	s := func(v string) *string { return &v }
 	f := func(v float64) *float64 { return &v }
 	jobs := []struct {

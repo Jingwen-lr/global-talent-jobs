@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -11,8 +12,14 @@ import (
 	"github.com/Jingwen-lr/global-talent-jobs/internal/store/db"
 )
 
+// FreshWindow hides jobs whose board has had no successful read for this long
+// (e.g. a renamed token that 404s forever): they are not closed, only hidden.
+const FreshWindow = 14 * 24 * time.Hour
+
+func (s *server) freshAfter() time.Time { return s.Now().Add(-FreshWindow) }
+
 func (s *server) stats(w http.ResponseWriter, r *http.Request) {
-	st, err := s.Q.Stats(r.Context())
+	st, err := s.Q.Stats(r.Context(), s.freshAfter())
 	if err != nil {
 		s.internal(w, err)
 		return
@@ -26,14 +33,17 @@ func (s *server) stats(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) listJobs(w http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
-	p := db.ListJobsParams{Lim: 20}
-	opt := func(key string) *string {
-		if v := qs.Get(key); v != "" {
+	p := db.ListJobsParams{Lim: 20, FreshAfter: s.freshAfter()}
+	opt := func(key string, norm func(string) string) *string {
+		if v := norm(strings.TrimSpace(qs.Get(key))); v != "" {
 			return &v
 		}
 		return nil
 	}
-	p.Country, p.Role, p.WorkMode, p.HireType, p.City = opt("country"), opt("role"), opt("work_mode"), opt("hire_type"), opt("city")
+	same := func(v string) string { return v }
+	// Stored values: country is upper-case ISO alpha-2; tags are lower-case.
+	p.Country, p.Role = opt("country", strings.ToUpper), opt("role", strings.ToLower)
+	p.WorkMode, p.HireType, p.City = opt("work_mode", strings.ToLower), opt("hire_type", strings.ToLower), opt("city", same)
 	if v := qs.Get("q"); v != "" {
 		e := escapeLike(v)
 		p.Q = &e

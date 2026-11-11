@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Jingwen-lr/global-talent-jobs/internal/ratelimit"
 	"github.com/Jingwen-lr/global-talent-jobs/internal/store/db"
 )
 
@@ -74,6 +75,17 @@ func (s *server) rateLimit(next http.Handler) http.Handler {
 				return
 			}
 			if err != nil || k.Status != "active" {
+				// Charge the failed lookup to the caller's IP so key guessing is
+				// throttled like anonymous traffic (and ends in 429, not endless 401s).
+				d, err := s.Limiter.Allow(r.Context(), principal, quota)
+				if err != nil {
+					s.internal(w, err)
+					return
+				}
+				if !d.Allowed {
+					s.tooMany(w, d)
+					return
+				}
 				writeProblem(w, http.StatusUnauthorized, "Invalid API key", "the key is unknown or revoked")
 				return
 			}
@@ -84,16 +96,25 @@ func (s *server) rateLimit(next http.Handler) http.Handler {
 			s.internal(w, err)
 			return
 		}
-		h := w.Header()
-		h.Set("X-RateLimit-Limit", strconv.Itoa(d.Limit))
-		h.Set("X-RateLimit-Remaining", strconv.Itoa(d.Remaining))
-		h.Set("X-RateLimit-Reset", strconv.FormatInt(d.Reset.Unix(), 10))
 		if !d.Allowed {
-			h.Set("Retry-After", strconv.Itoa(int(d.RetryAfter.Seconds()+0.999)))
-			writeProblem(w, http.StatusTooManyRequests, "Rate limit exceeded",
-				"anonymous: 50 requests/day; with a free API key: 1,000/day. POST /v1/keys to get one")
+			s.tooMany(w, d)
 			return
 		}
+		setRateHeaders(w, d)
 		next.ServeHTTP(w, r)
 	})
+}
+
+func setRateHeaders(w http.ResponseWriter, d ratelimit.Decision) {
+	h := w.Header()
+	h.Set("X-RateLimit-Limit", strconv.Itoa(d.Limit))
+	h.Set("X-RateLimit-Remaining", strconv.Itoa(d.Remaining))
+	h.Set("X-RateLimit-Reset", strconv.FormatInt(d.Reset.Unix(), 10))
+}
+
+func (s *server) tooMany(w http.ResponseWriter, d ratelimit.Decision) {
+	setRateHeaders(w, d)
+	w.Header().Set("Retry-After", strconv.Itoa(int(d.RetryAfter.Seconds()+0.999)))
+	writeProblem(w, http.StatusTooManyRequests, "Rate limit exceeded",
+		"anonymous: 50 requests/day; with a free API key: 1,000/day. POST /v1/keys to get one")
 }

@@ -89,3 +89,48 @@ func TestWaitReadyHonoursCancel(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestUpsertJobKeepsDescriptionWhenHashUnchanged(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, testutil.Postgres(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	q := db.New(pool)
+	emp, _ := q.UpsertEmployer(ctx, db.UpsertEmployerParams{DisplayName: "Acme", NormalizedName: "acme"})
+	b, err := q.UpsertBoard(ctx, db.UpsertBoardParams{EmployerID: emp, Ats: "greenhouse", Token: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	upsert := func(desc, hash string, at time.Time) {
+		t.Helper()
+		if err := q.UpsertJob(ctx, db.UpsertJobParams{BoardID: b, ExternalID: "1", Title: "Eng", Url: "https://x",
+			WorkMode: "onsite", RoleFamily: "swe", HireType: "experienced", PostedAtSource: "inferred",
+			Now: at, SortAt: at, Description: desc, DescriptionHash: hash}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() (desc, status string, missed int32, last time.Time) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT description, status, missed_complete_reads, last_seen_at FROM jobs WHERE board_id = $1 AND external_id = '1'`, b).
+			Scan(&desc, &status, &missed, &last); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	upsert("original", "h1", now)
+	// Same hash, different text: proves the column is not rewritten.
+	if err := q.CloseJob(ctx, db.CloseJobParams{Reason: "gone-from-feed", Missed: 2, BoardID: b, ExternalID: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	upsert("rewritten", "h1", now.Add(time.Hour))
+	if d, st, m, last := read(); d != "original" || st != "open" || m != 0 || !last.Equal(now.Add(time.Hour)) {
+		t.Fatalf("same hash: desc=%q status=%s missed=%d last=%v", d, st, m, last)
+	}
+	upsert("changed", "h2", now.Add(2*time.Hour))
+	if d, _, _, _ := read(); d != "changed" {
+		t.Fatalf("new hash: desc=%q, want changed", d)
+	}
+}

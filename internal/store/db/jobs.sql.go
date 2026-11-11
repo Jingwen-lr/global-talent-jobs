@@ -126,24 +126,28 @@ FROM jobs j
 JOIN boards b ON b.id = j.board_id
 JOIN employers e ON e.id = b.employer_id
 WHERE j.status = 'open'
-  AND ($1::text IS NULL OR j.country = $1::text)
-  AND ($2::text IS NULL OR j.role_family = $2::text)
-  AND ($3::text IS NULL OR j.work_mode = $3::text)
-  AND ($4::text IS NULL OR j.hire_type = $4::text)
-  AND ($5::int IS NULL OR j.yoe_min IS NULL OR j.yoe_min <= $5::int)
-  AND ($6::timestamptz IS NULL OR j.sort_at >= $6::timestamptz)
-  AND ($7::text IS NULL OR lower(j.city) = lower($7::text))
+  -- Hide jobs of boards without a successful read since fresh_after (the API
+  -- passes now - 14 days): a permanently failing board never closes its jobs.
+  AND b.last_ok_at > $1::timestamptz
+  AND ($2::text IS NULL OR j.country = $2::text)
+  AND ($3::text IS NULL OR j.role_family = $3::text)
+  AND ($4::text IS NULL OR j.work_mode = $4::text)
+  AND ($5::text IS NULL OR j.hire_type = $5::text)
+  AND ($6::int IS NULL OR j.yoe_min IS NULL OR j.yoe_min <= $6::int)
+  AND ($7::timestamptz IS NULL OR j.sort_at >= $7::timestamptz)
+  AND ($8::text IS NULL OR lower(j.city) = lower($8::text))
   -- salary_min: annual salaries only, compared as-is (no currency conversion).
-  AND ($8::bigint IS NULL
-       OR (j.salary_period = 'year' AND coalesce(j.salary_max, j.salary_min) >= $8::bigint))
-  AND ($9::text IS NULL OR j.title ILIKE '%' || $9::text || '%')
-  AND ($10::timestamptz IS NULL
-       OR (j.sort_at, j.id) < ($10::timestamptz, $11::bigint))
+  AND ($9::bigint IS NULL
+       OR (j.salary_period = 'year' AND coalesce(j.salary_max, j.salary_min) >= $9::bigint))
+  AND ($10::text IS NULL OR j.title ILIKE '%' || $10::text || '%')
+  AND ($11::timestamptz IS NULL
+       OR (j.sort_at, j.id) < ($11::timestamptz, $12::bigint))
 ORDER BY j.sort_at DESC, j.id DESC
-LIMIT $12::int
+LIMIT $13::int
 `
 
 type ListJobsParams struct {
+	FreshAfter  time.Time  `json:"fresh_after"`
 	Country     *string    `json:"country"`
 	Role        *string    `json:"role"`
 	WorkMode    *string    `json:"work_mode"`
@@ -181,6 +185,7 @@ type ListJobsRow struct {
 
 func (q *Queries) ListJobs(ctx context.Context, arg ListJobsParams) ([]ListJobsRow, error) {
 	rows, err := q.db.Query(ctx, listJobs,
+		arg.FreshAfter,
 		arg.Country,
 		arg.Role,
 		arg.WorkMode,
@@ -303,7 +308,11 @@ ON CONFLICT (board_id, external_id) DO UPDATE SET
     sort_at = CASE WHEN EXCLUDED.posted_at IS NOT NULL AND EXCLUDED.posted_at <= EXCLUDED.last_seen_at
                    THEN EXCLUDED.posted_at ELSE jobs.first_seen_at END,
     status = 'open', closed_reason = NULL, missed_complete_reads = 0,
-    description = EXCLUDED.description, description_hash = EXCLUDED.description_hash,
+    -- Rewrite the (large) description only when its hash changed: avoids WAL
+    -- churn and TOAST bloat from re-writing identical text every crawl.
+    description = CASE WHEN jobs.description_hash IS NOT DISTINCT FROM EXCLUDED.description_hash
+                       THEN jobs.description ELSE EXCLUDED.description END,
+    description_hash = EXCLUDED.description_hash,
     group_key = EXCLUDED.group_key
 `
 

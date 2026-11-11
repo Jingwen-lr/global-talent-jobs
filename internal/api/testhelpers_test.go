@@ -35,6 +35,7 @@ func insertJobs(t *testing.T, q *db.Queries, n int, title func(i int) string, co
 	ctx := context.Background()
 	emp, _ := q.UpsertEmployer(ctx, db.UpsertEmployerParams{DisplayName: "Acme", NormalizedName: "acme"})
 	b, _ := q.UpsertBoard(ctx, db.UpsertBoardParams{EmployerID: emp, Ats: "greenhouse", Token: "acme"})
+	markBoardOK(t, q, b, fixedNow)
 	for i := 0; i < n; i++ {
 		c := country
 		err := q.UpsertJob(ctx, db.UpsertJobParams{
@@ -45,6 +46,15 @@ func insertJobs(t *testing.T, q *db.Queries, n int, title func(i int) string, co
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// markBoardOK records a successful read of board b at time at; the API only
+// shows jobs of boards read OK within the last 14 days.
+func markBoardOK(t *testing.T, q *db.Queries, b int64, at time.Time) {
+	t.Helper()
+	if err := q.UpdateBoardHealth(context.Background(), db.UpdateBoardHealthParams{Status: "active", LastOkAt: &at, ID: b}); err != nil {
+		t.Fatal(err)
 	}
 }
 
