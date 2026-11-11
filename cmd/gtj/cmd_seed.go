@@ -29,6 +29,9 @@ func cmdSeed(ctx context.Context, args []string, stdout io.Writer) error {
 	if *file == "" {
 		return fmt.Errorf("--companies is required")
 	}
+	if *workers < 1 {
+		return fmt.Errorf("invalid --workers %d: must be >= 1", *workers)
+	}
 	f, err := os.Open(*file)
 	if err != nil {
 		return err
