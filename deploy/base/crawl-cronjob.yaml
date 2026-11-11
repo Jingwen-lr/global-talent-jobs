@@ -1,0 +1,36 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: crawl}
+spec:
+  schedule: "7 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      completionMode: Indexed # each pod gets JOB_COMPLETION_INDEX = its shard
+      completions: 4
+      parallelism: 4
+      backoffLimitPerIndex: 1
+      activeDeadlineSeconds: 3000
+      template:
+        spec:
+          restartPolicy: Never
+          initContainers:
+            - name: migrate
+              image: gtj:dev
+              args: [migrate]
+              env:
+                - name: DATABASE_URL
+                  valueFrom: {secretKeyRef: {name: gtj-secrets, key: database-url}}
+          containers:
+            - name: crawl
+              image: gtj:dev
+              args: [crawl]
+              env:
+                - {name: GTJ_SHARDS, value: "4"}
+                - name: DATABASE_URL
+                  valueFrom: {secretKeyRef: {name: gtj-secrets, key: database-url}}
+              resources:
+                requests: {cpu: 100m, memory: 128Mi}
+                limits: {memory: 512Mi}

@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api}
+spec:
+  replicas: 1 # single replica: per-minute buckets live in process memory
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api}}
+    spec:
+      initContainers:
+        - name: migrate
+          image: gtj:dev
+          args: [migrate]
+          env:
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: gtj-secrets, key: database-url}}
+      containers:
+        - name: api
+          image: gtj:dev
+          args: [api, --addr, ":8080"]
+          env:
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: gtj-secrets, key: database-url}}
+            - {name: GTJ_BASE_URL, value: "http://localhost:8080"}
+          ports: [{containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: api}
+spec:
+  selector: {app: api}
+  ports: [{port: 80, targetPort: 8080}]

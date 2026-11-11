@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: seed-companies}
+data:
+  companies.txt: |
+    stripe
+    openai
+    palantir
+    anthropic
+    databricks
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: seed}
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: OnFailure
+      initContainers:
+        - name: migrate
+          image: gtj:dev
+          args: [migrate]
+          env:
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: gtj-secrets, key: database-url}}
+      containers:
+        - name: seed
+          image: gtj:dev
+          args: [seed, --companies, /seed/companies.txt]
+          env:
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: gtj-secrets, key: database-url}}
+          volumeMounts: [{name: seed, mountPath: /seed}]
+      volumes: [{name: seed, configMap: {name: seed-companies}}]
