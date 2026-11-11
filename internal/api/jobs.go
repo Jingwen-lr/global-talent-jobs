@@ -39,7 +39,7 @@ func (s *server) listJobs(w http.ResponseWriter, r *http.Request) {
 		p.Q = &e
 	}
 	if v := qs.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
+		n, err := strconv.ParseInt(v, 10, 32)
 		if err != nil || n < 1 || n > 100 {
 			writeProblem(w, http.StatusBadRequest, "Invalid limit", "limit must be an integer between 1 and 100")
 			return

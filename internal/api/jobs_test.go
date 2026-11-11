@@ -33,10 +33,12 @@ func decode[T any](t *testing.T, r *http.Response) T {
 
 func TestHealthAndStats(t *testing.T) {
 	_, q := newTestDB(t)
-	insertJobs(t, q, 3, func(i int) string { return "Eng" }, "US", func(int) time.Time { return fixedNow })
+	insertJobs(t, q, 3, func(int) string { return "Eng" }, "US", func(int) time.Time { return fixedNow })
 	srv := newTestServer(t, q)
-	if r := get(t, srv.URL+"/healthz"); r.StatusCode != 200 {
-		t.Fatalf("healthz %d", r.StatusCode)
+	hr := get(t, srv.URL+"/healthz")
+	_ = hr.Body.Close()
+	if hr.StatusCode != 200 {
+		t.Fatalf("healthz %d", hr.StatusCode)
 	}
 	s := decode[map[string]any](t, get(t, srv.URL+"/v1/stats"))
 	if s["open_jobs"].(float64) != 3 || s["employers"].(float64) != 1 {

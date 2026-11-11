@@ -202,22 +202,22 @@ var (
 	seniorTitle = regexp.MustCompile(`(?i)\b(senior|sr\.?|staff|principal|lead)\b|高级|资深|专家`)
 )
 
-func YearsOfExperience(title, desc string) (min, max *int32) {
+func YearsOfExperience(title, desc string) (lo, hi *int32) {
 	for _, re := range []*regexp.Regexp{yoeEnRE, yoeZhRE} {
 		if m := re.FindStringSubmatch(desc); m != nil {
-			lo, _ := strconv.Atoi(m[1])
-			if lo > 20 {
+			loV, _ := strconv.ParseInt(m[1], 10, 32)
+			if loV > 20 {
 				continue
 			}
-			v := int32(lo)
-			min = &v
+			v := int32(loV)
+			lo = &v
 			if m[2] != "" {
-				if hi, _ := strconv.Atoi(m[2]); hi >= lo && hi <= 30 {
-					h := int32(hi)
-					max = &h
+				if hiV, _ := strconv.ParseInt(m[2], 10, 32); hiV >= loV && hiV <= 30 {
+					h := int32(hiV)
+					hi = &h
 				}
 			}
-			return min, max
+			return lo, hi
 		}
 	}
 	if seniorTitle.MatchString(title) {

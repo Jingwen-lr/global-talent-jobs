@@ -1,0 +1,19 @@
+version: "2"
+linters:
+  default: standard
+  enable: [bodyclose, errorlint, gosec, misspell, revive]
+  settings:
+    gosec:
+      excludes: [G115, G304]
+  exclusions:
+    generated: lax
+    presets: [comments, std-error-handling, common-false-positives, legacy]
+    paths: [internal/store/db]
+    rules:
+      # tests: get() results are closed by the generic decode() helper, which bodyclose cannot see
+      - path: _test\.go
+        linters: [bodyclose]
+      # tests: http.Post to a local httptest URL
+      - path: _test\.go
+        linters: [gosec]
+        text: G107
