@@ -113,7 +113,7 @@ func (c *Client) GetJSON(ctx context.Context, rawURL string, v any) error {
 			return nil
 		}
 		lastErr = err
-		if !retryable(err) || attempt == c.opts.MaxRetries {
+		if !retryable(ctx, err) || attempt == c.opts.MaxRetries {
 			break
 		}
 		if err := c.sleep(ctx, Backoff(attempt, retryAfter, c.rnd)); err != nil {
@@ -146,8 +146,10 @@ func (c *Client) once(ctx context.Context, rawURL string, v any) (time.Duration,
 	return 0, nil
 }
 
-func retryable(err error) bool {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+func retryable(ctx context.Context, err error) bool {
+	// Stop only when the caller's context is done; a per-attempt
+	// http.Client.Timeout also wraps DeadlineExceeded and must be retried.
+	if ctx.Err() != nil {
 		return false
 	}
 	var se *StatusError

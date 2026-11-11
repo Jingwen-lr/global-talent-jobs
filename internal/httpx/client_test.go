@@ -117,3 +117,45 @@ func TestPerHostLimiters(t *testing.T) {
 		t.Fatalf("override limit = %v", got)
 	}
 }
+
+func TestGetJSONRetriesPerAttemptTimeout(t *testing.T) {
+	var n atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if n.Add(1) == 1 {
+			select {
+			case <-time.After(2 * time.Second):
+			case <-r.Context().Done():
+			}
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	c := New(Options{Timeout: 50 * time.Millisecond, MaxRetries: 2, RPS: 1000, Burst: 1000})
+	c.sleep = func(context.Context, time.Duration) error { return nil }
+	var v struct{ OK bool }
+	if err := c.GetJSON(context.Background(), srv.URL, &v); err != nil || !v.OK {
+		t.Fatalf("err=%v v=%+v", err, v)
+	}
+	if n.Load() != 2 {
+		t.Fatalf("attempts = %d, want 2", n.Load())
+	}
+}
+
+func TestGetJSONCallerCancelNotRetried(t *testing.T) {
+	var n atomic.Int32
+	ctx, cancel := context.WithCancel(context.Background())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n.Add(1)
+		cancel()
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	c, _ := testClient(3)
+	if err := c.GetJSON(ctx, srv.URL, &struct{}{}); err == nil {
+		t.Fatal("want error")
+	}
+	if n.Load() != 1 {
+		t.Fatalf("attempts = %d, want 1", n.Load())
+	}
+}
