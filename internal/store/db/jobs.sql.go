@@ -132,11 +132,15 @@ WHERE j.status = 'open'
   AND ($4::text IS NULL OR j.hire_type = $4::text)
   AND ($5::int IS NULL OR j.yoe_min IS NULL OR j.yoe_min <= $5::int)
   AND ($6::timestamptz IS NULL OR j.sort_at >= $6::timestamptz)
-  AND ($7::text IS NULL OR j.title ILIKE '%' || $7::text || '%')
-  AND ($8::timestamptz IS NULL
-       OR (j.sort_at, j.id) < ($8::timestamptz, $9::bigint))
+  AND ($7::text IS NULL OR lower(j.city) = lower($7::text))
+  -- salary_min: annual salaries only, compared as-is (no currency conversion).
+  AND ($8::bigint IS NULL
+       OR (j.salary_period = 'year' AND coalesce(j.salary_max, j.salary_min) >= $8::bigint))
+  AND ($9::text IS NULL OR j.title ILIKE '%' || $9::text || '%')
+  AND ($10::timestamptz IS NULL
+       OR (j.sort_at, j.id) < ($10::timestamptz, $11::bigint))
 ORDER BY j.sort_at DESC, j.id DESC
-LIMIT $10::int
+LIMIT $12::int
 `
 
 type ListJobsParams struct {
@@ -146,6 +150,8 @@ type ListJobsParams struct {
 	HireType    *string    `json:"hire_type"`
 	MaxYoe      *int32     `json:"max_yoe"`
 	PostedAfter *time.Time `json:"posted_after"`
+	City        *string    `json:"city"`
+	SalaryMin   *int64     `json:"salary_min"`
 	Q           *string    `json:"q"`
 	CursorAt    *time.Time `json:"cursor_at"`
 	CursorID    *int64     `json:"cursor_id"`
@@ -181,6 +187,8 @@ func (q *Queries) ListJobs(ctx context.Context, arg ListJobsParams) ([]ListJobsR
 		arg.HireType,
 		arg.MaxYoe,
 		arg.PostedAfter,
+		arg.City,
+		arg.SalaryMin,
 		arg.Q,
 		arg.CursorAt,
 		arg.CursorID,

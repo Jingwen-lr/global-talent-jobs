@@ -35,7 +35,7 @@ func Migrate(ctx context.Context, dsn string) error {
 	if err != nil {
 		return err
 	}
-	defer sqldb.Close()
+	defer func() { _ = sqldb.Close() }()
 	sub, err := fs.Sub(migrations, "migrations")
 	if err != nil {
 		return err

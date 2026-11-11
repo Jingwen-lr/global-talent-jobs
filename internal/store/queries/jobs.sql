@@ -57,6 +57,10 @@ WHERE j.status = 'open'
   AND (sqlc.narg(hire_type)::text IS NULL OR j.hire_type = sqlc.narg(hire_type)::text)
   AND (sqlc.narg(max_yoe)::int IS NULL OR j.yoe_min IS NULL OR j.yoe_min <= sqlc.narg(max_yoe)::int)
   AND (sqlc.narg(posted_after)::timestamptz IS NULL OR j.sort_at >= sqlc.narg(posted_after)::timestamptz)
+  AND (sqlc.narg(city)::text IS NULL OR lower(j.city) = lower(sqlc.narg(city)::text))
+  -- salary_min: annual salaries only, compared as-is (no currency conversion).
+  AND (sqlc.narg(salary_min)::bigint IS NULL
+       OR (j.salary_period = 'year' AND coalesce(j.salary_max, j.salary_min) >= sqlc.narg(salary_min)::bigint))
   AND (sqlc.narg(q)::text IS NULL OR j.title ILIKE '%' || sqlc.narg(q)::text || '%')
   AND (sqlc.narg(cursor_at)::timestamptz IS NULL
        OR (j.sort_at, j.id) < (sqlc.narg(cursor_at)::timestamptz, sqlc.narg(cursor_id)::bigint))
