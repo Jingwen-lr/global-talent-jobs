@@ -4,6 +4,7 @@ package ratelimit
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -151,13 +152,14 @@ func (l *Limiter) Flush(ctx context.Context) error {
 		}
 	}
 	l.mu.Unlock()
+	var errs []error
 	for k, n := range batch {
 		if err := l.store.AddUsage(ctx, k.principal, k.day, n); err != nil {
 			l.mu.Lock()
 			l.pendingAdd(k.principal, k.day, n) // retry on next flush
 			l.mu.Unlock()
-			return err
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }

@@ -172,3 +172,39 @@ func (s *failStore) AddUsage(ctx context.Context, p string, d time.Time, n int) 
 	}
 	return s.memStore.AddUsage(ctx, p, d, n)
 }
+
+type flakyStore struct {
+	*memStore
+	failFor string
+}
+
+func (s *flakyStore) AddUsage(ctx context.Context, p string, d time.Time, n int) error {
+	if p == s.failFor {
+		return errors.New("boom")
+	}
+	return s.memStore.AddUsage(ctx, p, d, n)
+}
+
+func TestFailedFlushKeepsEveryUnattemptedEntry(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 10, 9, 10, 0, 0, 0, time.UTC)
+	mem := &memStore{m: map[string]int{}}
+	fs := &flakyStore{memStore: mem, failFor: "ip:b"}
+	l := New(fs, func() time.Time { return now }, 1000)
+	for _, p := range []string{"ip:a", "ip:b", "ip:c", "ip:d"} {
+		_, _ = l.Allow(ctx, p, 10)
+		_, _ = l.Allow(ctx, p, 10)
+	}
+	if err := l.Flush(ctx); err == nil {
+		t.Fatal("expected flush error")
+	}
+	fs.failFor = ""
+	if err := l.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"ip:a", "ip:b", "ip:c", "ip:d"} {
+		if got := mem.m[key(p, now)]; got != 2 {
+			t.Fatalf("%s persisted %d, want 2", p, got)
+		}
+	}
+}

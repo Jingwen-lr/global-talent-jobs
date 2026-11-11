@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -43,8 +44,13 @@ func hashKey(k string) string {
 
 func (s *server) clientIP(r *http.Request) string {
 	if s.TrustProxy {
+		// Traefik is the single trusted hop and appends the peer it saw, so the
+		// rightmost entry is the only one a client cannot forge.
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			return strings.TrimSpace(strings.Split(xff, ",")[0])
+			parts := strings.Split(xff, ",")
+			if ip, err := netip.ParseAddr(strings.TrimSpace(parts[len(parts)-1])); err == nil {
+				return ip.String()
+			}
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -63,6 +69,10 @@ func (s *server) rateLimit(next http.Handler) http.Handler {
 		principal, quota := "ip:"+s.clientIP(r), AnonDailyLimit
 		if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
 			k, err := s.Q.GetKeyByHash(r.Context(), hashKey(strings.TrimPrefix(auth, "Bearer ")))
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				s.internal(w, err)
+				return
+			}
 			if err != nil || k.Status != "active" {
 				writeProblem(w, http.StatusUnauthorized, "Invalid API key", "the key is unknown or revoked")
 				return

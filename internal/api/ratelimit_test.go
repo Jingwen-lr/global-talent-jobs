@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -58,5 +59,42 @@ func TestBearerKey(t *testing.T) {
 	}
 	if r := get(t, srv.URL+"/v1/stats", "Authorization", "Bearer gtj_bad"); r.StatusCode != 401 {
 		t.Fatalf("unknown key = %d", r.StatusCode)
+	}
+}
+
+func TestClientIPTrustProxy(t *testing.T) {
+	mk := func(xff string) *http.Request {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = "9.9.9.9:1234"
+		if xff != "" {
+			r.Header.Set("X-Forwarded-For", xff)
+		}
+		return r
+	}
+	s := &server{Deps{TrustProxy: true}}
+	if got := s.clientIP(mk("1.2.3.4, 5.6.7.8")); got != "5.6.7.8" {
+		t.Fatalf("spoofed XFF: got %s, want rightmost 5.6.7.8", got)
+	}
+	if got := s.clientIP(mk("not-an-ip")); got != "9.9.9.9" {
+		t.Fatalf("garbage XFF: got %s, want RemoteAddr", got)
+	}
+	if got := s.clientIP(mk("")); got != "9.9.9.9" {
+		t.Fatalf("no XFF: got %s", got)
+	}
+	if got := (&server{}).clientIP(mk("5.6.7.8")); got != "9.9.9.9" {
+		t.Fatalf("untrusted proxy must ignore XFF: got %s", got)
+	}
+}
+
+func TestRevokedKeyIs401(t *testing.T) {
+	pool, q := newTestDB(t)
+	sum := sha256.Sum256([]byte("gtj_revoked"))
+	if _, err := pool.Exec(context.Background(), `INSERT INTO api_keys (email, key_hash, status, daily_quota) VALUES ('r@b.c', $1, 'revoked', 1000)`,
+		hex.EncodeToString(sum[:])); err != nil {
+		t.Fatal(err)
+	}
+	srv := limitedServer(t, q)
+	if r := get(t, srv.URL+"/v1/stats", "Authorization", "Bearer gtj_revoked"); r.StatusCode != 401 {
+		t.Fatalf("revoked key = %d", r.StatusCode)
 	}
 }
