@@ -1,0 +1,38 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "8fb1615c-34bf-47c4-a1d1-b7b2f836bbd3",
+      "title": "Software Engineer",
+      "location": "San Francisco",
+      "publishedAt": "2026-03-12T16:38:15.322+00:00",
+      "isListed": true,
+      "isRemote": null,
+      "workplaceType": null,
+      "address": {"postalAddress": {"addressRegion": "California", "addressCountry": "United States", "addressLocality": "San Francisco"}},
+      "jobUrl": "https://jobs.ashbyhq.com/acme/8fb1615c",
+      "descriptionPlain": "Write Go.",
+      "compensation": {"summaryComponents": [
+        {"compensationType": "EquityCashValue", "interval": "1 YEAR", "currencyCode": "USD", "minValue": null, "maxValue": null},
+        {"compensationType": "Salary", "interval": "1 YEAR", "currencyCode": "USD", "minValue": 257000, "maxValue": 335000}
+      ]}
+    },
+    {
+      "id": "hidden",
+      "title": "Unlisted Role",
+      "location": "",
+      "isListed": false,
+      "jobUrl": "https://jobs.ashbyhq.com/acme/hidden",
+      "descriptionPlain": ""
+    },
+    {
+      "id": "remote-1",
+      "title": "Data Analyst",
+      "location": "Remote",
+      "isRemote": true,
+      "workplaceType": "Remote",
+      "jobUrl": "https://jobs.ashbyhq.com/acme/remote-1",
+      "descriptionPlain": ""
+    }
+  ]
+}

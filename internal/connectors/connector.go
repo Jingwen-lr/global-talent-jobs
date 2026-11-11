@@ -25,6 +25,8 @@ type Getter interface {
 func NewRegistry(h Getter) map[model.ATS]Connector {
 	return map[model.ATS]Connector{
 		model.Greenhouse: &Greenhouse{HTTP: h},
+		model.Lever:      &Lever{HTTP: h},
+		model.Ashby:      &Ashby{HTTP: h},
 	}
 }
 

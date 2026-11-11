@@ -1,0 +1,23 @@
+[
+  {
+    "id": "6ed76ce8-4156-4b60-b120-403538bd66cd",
+    "text": "Machine Learning Engineer",
+    "hostedUrl": "https://jobs.lever.co/acme/6ed76ce8",
+    "categories": {"location": "New York, NY", "commitment": "Full-time"},
+    "country": "US",
+    "workplaceType": "hybrid",
+    "createdAt": 1786469891368,
+    "descriptionPlain": "Build models.\n3+ years of experience required.",
+    "additionalPlain": "We sponsor visas.",
+    "salaryRange": {"min": 150000, "max": 190000, "currency": "USD", "interval": "per-year-salary"}
+  },
+  {
+    "id": "aaa",
+    "text": "Support Specialist",
+    "hostedUrl": "https://jobs.lever.co/acme/aaa",
+    "categories": {"location": "Remote"},
+    "workplaceType": "remote",
+    "createdAt": 1786469891368,
+    "descriptionPlain": ""
+  }
+]
