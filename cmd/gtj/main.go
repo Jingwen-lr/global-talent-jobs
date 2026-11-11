@@ -31,16 +31,16 @@ func main() {
 // run dispatches to a subcommand and returns the process exit code.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, usage)
+		_, _ = fmt.Fprintln(stderr, usage)
 		return 2
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {
-		fmt.Fprintf(stderr, "unknown command %q\n%s\n", args[0], usage)
+		_, _ = fmt.Fprintf(stderr, "unknown command %q\n%s\n", args[0], usage)
 		return 2
 	}
 	if err := cmd(ctx, args[1:], stdout); err != nil {
-		fmt.Fprintf(stderr, "%s: %v\n", args[0], err)
+		_, _ = fmt.Fprintf(stderr, "%s: %v\n", args[0], err)
 		return 1
 	}
 	return 0
