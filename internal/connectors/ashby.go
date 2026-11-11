@@ -82,7 +82,9 @@ func (a *Ashby) Fetch(ctx context.Context, b model.Board) (model.Result, error) 
 		if j.Compensation != nil {
 			for _, c := range j.Compensation.SummaryComponents {
 				if c.CompensationType == "Salary" && c.MinValue != nil && c.MaxValue != nil && *c.MaxValue >= *c.MinValue {
-					rj.Salary = &model.Salary{Min: *c.MinValue, Max: *c.MaxValue, Currency: c.CurrencyCode, Period: ashbyPeriod(c.Interval)}
+					if period, ok := ashbyPeriod(c.Interval); ok {
+						rj.Salary = &model.Salary{Min: *c.MinValue, Max: *c.MaxValue, Currency: c.CurrencyCode, Period: period}
+					}
 					break
 				}
 			}
@@ -92,13 +94,17 @@ func (a *Ashby) Fetch(ctx context.Context, b model.Board) (model.Result, error) 
 	return res, nil
 }
 
-func ashbyPeriod(interval string) string {
-	switch {
-	case strings.Contains(interval, "HOUR"):
-		return "hour"
-	case strings.Contains(interval, "MONTH"):
-		return "month"
+// ashbyPeriod maps an Ashby compensation interval to a model period
+// (year|month|hour). Anything else (week, day, one-time, unknown) is not stored.
+func ashbyPeriod(interval string) (string, bool) {
+	switch interval {
+	case "1 YEAR":
+		return "year", true
+	case "1 MONTH":
+		return "month", true
+	case "1 HOUR":
+		return "hour", true
 	default:
-		return "year"
+		return "", false
 	}
 }

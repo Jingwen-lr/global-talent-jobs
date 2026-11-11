@@ -61,21 +61,27 @@ func (l *Lever) Fetch(ctx context.Context, b model.Board) (model.Result, error) 
 			rj.PostedAt, rj.PostedAtSource = &t, "exact"
 		}
 		if s := p.SalaryRange; s != nil && s.Max >= s.Min && s.Min > 0 {
-			rj.Salary = &model.Salary{Min: s.Min, Max: s.Max, Currency: strings.ToUpper(s.Currency), Period: leverPeriod(s.Interval)}
+			if period, ok := leverPeriod(s.Interval); ok {
+				rj.Salary = &model.Salary{Min: s.Min, Max: s.Max, Currency: strings.ToUpper(s.Currency), Period: period}
+			}
 		}
 		res.Jobs = append(res.Jobs, rj)
 	}
 	return res, nil
 }
 
-func leverPeriod(interval string) string {
-	switch {
-	case strings.Contains(interval, "hour"):
-		return "hour"
-	case strings.Contains(interval, "month"):
-		return "month"
+// leverPeriod maps a Lever salary interval to a model period (year|month|hour).
+// Anything else (weekly, one-time bonus, unknown) is not stored.
+func leverPeriod(interval string) (string, bool) {
+	switch interval {
+	case "per-year-salary":
+		return "year", true
+	case "per-month-salary":
+		return "month", true
+	case "per-hour-wage":
+		return "hour", true
 	default:
-		return "year"
+		return "", false
 	}
 }
 
