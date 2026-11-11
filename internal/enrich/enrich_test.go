@@ -26,6 +26,42 @@ func TestLocation(t *testing.T) {
 		{"Wilmington, DE, United States", "", "US", "Wilmington"},
 		{"Austin, TX", "", "US", "Austin"},
 		{"Toronto, ON", "", "CA", "Toronto"},
+		// Canadian city beats ", CA" read as California; a US city keeps it.
+		{"Toronto, CA", "", "CA", "Toronto"},
+		{"Vancouver, CA", "", "CA", "Vancouver"},
+		{"Los Angeles, CA", "", "US", "Los Angeles"},
+		{"Vancouver, WA", "", "US", "Vancouver"},
+		// full US state names (and province names)
+		{"Remote - California", "", "US", ""},
+		{"Dallas, Texas", "", "US", "Dallas"},
+		{"Philadelphia, Pennsylvania", "", "US", "Philadelphia"},
+		{"McLean, Virginia", "", "US", "McLean"},
+		{"Ontario, California", "", "US", "Ontario"},
+		{"London, Ontario", "", "CA", "London"},
+		{"Tbilisi, Georgia", "", "", "Tbilisi"},
+		{"Indianapolis", "", "", "Indianapolis"},
+		// US-/USA- prefixes and SF/NYC/SEA tokens
+		{"US-Remote", "", "US", ""},
+		{"US-NYC", "", "US", "NYC"},
+		{"US-SF-HQ", "", "US", ""}, // a bare 2-letter token is never taken as a city
+		{"USA-Austin", "", "US", "Austin"},
+		{"NYC", "", "US", "NYC"},
+		{"SF Bay Area", "", "US", "SF Bay Area"},
+		{"SEA (Hybrid)", "", "US", "SEA"},
+		{"Seaside Office", "", "", "Seaside Office"},
+		{"Lisbon, PT", "", "", "Lisbon"},
+		// full country names in ATS hints become ISO codes
+		{"Berlin", "Germany", "DE", "Berlin"},
+		{"Sydney", "Australia", "AU", "Sydney"},
+		{"Tokyo", "japan", "JP", "Tokyo"},
+		{"London", "United Kingdom", "GB", "London"},
+		{"Somewhere", "Atlantis", "", "Somewhere"},
+		{"Hong Kong", "Hong Kong", "HK", "Hong Kong"},
+		// several target countries: the first one mentioned wins
+		{"US / Canada", "", "US", ""},
+		{"Remote in the US, Canada", "", "US", "Remote in the US"},
+		{"Canada / US", "", "CA", ""},
+		{"Remote - Canada or United States", "", "CA", ""},
 	}
 	for _, c := range cases {
 		country, city := Location(c.raw, c.hint)
@@ -55,18 +91,26 @@ func TestWorkMode(t *testing.T) {
 
 func TestRoleFamily(t *testing.T) {
 	cases := map[string]string{
-		"Machine Learning Engineer":         "ai",
-		"Applied Scientist, LLM":            "ai",
-		"Senior Software Engineer, Backend": "swe",
-		"Full-Stack Developer":              "swe",
-		"Data Scientist, Product Analytics": "ds",
-		"Data Engineer":                     "swe",
-		"Product Manager, AI":               "other",
-		"Engineering Manager":               "other",
-		"大模型算法工程师":                          "ai",
-		"后端开发工程师":                           "swe",
-		"数据分析师":                             "ds",
-		"Account Executive":                 "other",
+		"Machine Learning Engineer":            "ai",
+		"Applied Scientist, LLM":               "ai",
+		"Senior Software Engineer, Backend":    "swe",
+		"Full-Stack Developer":                 "swe",
+		"Data Scientist, Product Analytics":    "ds",
+		"Data Engineer":                        "swe",
+		"Product Manager, AI":                  "other",
+		"Engineering Manager":                  "other",
+		"大模型算法工程师":                             "ai",
+		"后端开发工程师":                              "swe",
+		"数据分析师":                                "ds",
+		"Account Executive":                    "other",
+		"IT Support Engineer":                  "other",
+		"Support Engineer":                     "other",
+		"Mechanical Engineer":                  "other",
+		"Electrical Engineer, Power":           "other",
+		"Data Center Operations Engineer":      "other",
+		"Hardware Test Engineer":               "other",
+		"Software Engineer, Developer Support": "swe",
+		"Site Reliability Engineer":            "swe",
 	}
 	for title, want := range cases {
 		if got := RoleFamily(title); got != want {
@@ -79,7 +123,20 @@ func TestHireType(t *testing.T) {
 	cases := []struct{ title, desc, want string }{
 		{"Software Engineering Intern (Summer 2027)", "", "intern"},
 		{"Software Engineer, New Grad", "", "new_grad"},
+		// description-only new_grad: allowed for a plain title with an affirmative mention
 		{"Software Engineer", "This role is for new grads graduating in 2027.", "new_grad"},
+		{"Software Engineer", "We do not sponsor visas. New grads are welcome to apply.", "new_grad"},
+		// ...but never when negated (live Stripe / Databricks postings)
+		{"Backend/API Engineer", "This is a role for experienced engineers. If you are an intern, new grad, or student, please do not apply to this posting.", "experienced"},
+		{"AI FDE", "This role is not intended for internship, new graduate, or entry-level applicants.", "experienced"},
+		{"Software Engineer", "We are not hiring new grads for this position.", "experienced"},
+		{"Software Engineer", "This role isn't open to new graduates.", "experienced"},
+		// ...and never for titles that merely talk about new grads
+		{"University Recruiter", "You will recruit new grads across our campus programs.", "experienced"},
+		{"Sales Development Representative", "A great first role for new grads.", "experienced"},
+		{"Senior Software Engineer", "You will mentor new grads.", "experienced"},
+		{"Engineering Manager", "Grow a team of new grads.", "experienced"},
+		{"University Recruiter", "", "experienced"},
 		{"2027届校招-后端开发", "", "new_grad"},
 		{"后端开发实习生", "", "intern"},
 		{"Senior Software Engineer", "", "experienced"},
@@ -128,6 +185,11 @@ func TestParseSalary(t *testing.T) {
 		{"USD $100,000 - $120,000", "CA", &model.Salary{Min: 100000, Max: 120000, Currency: "USD", Period: "year"}},
 		{"We raised $300 - $400 million.", "US", nil},
 		{"no pay info", "US", nil},
+		// no explicit currency and the country is unknown / not US or CA: no guess
+		{"$95,000 - $120,000", "", nil},
+		{"$95,000 - $120,000", "AU", nil},
+		{"$95,000 - $120,000 USD", "", &model.Salary{Min: 95000, Max: 120000, Currency: "USD", Period: "year"}},
+		{"US$95,000 - US$120,000", "SG", &model.Salary{Min: 95000, Max: 120000, Currency: "USD", Period: "year"}},
 	}
 	for _, c := range cases {
 		got := ParseSalary(c.text, c.country)
