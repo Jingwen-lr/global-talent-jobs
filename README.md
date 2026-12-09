@@ -6,7 +6,7 @@
 
 - **The problem.** If you need a work visa, most job boards waste your time: postings are stale, duplicated, or copied from other sites, and they rarely say who is eligible.
 - **What this does.** Every hour it reads job postings straight from companies' own career pages (never LinkedIn or Indeed), cleans them up, and works out the location, remote or on-site, role type, whether it is a new-grad role, years of experience asked for, and salary. Anyone can then search them through a free API.
-- **Status: in progress.** The crawler, the clean-up step and the API work and are tested (65 tests, run on every change). It runs on a local Kubernetes cluster today and is not hosted publicly yet.
+- **What is built.** The crawler, the clean-up step and the API, covered by 65 tests that run on every change. It runs on a local Kubernetes cluster with the commands below; there is no public instance.
 - **Next.** Visa evidence for each employer from government records (US LCA and PERM filings, Canada LMIA), and what each posting says about sponsorship.
 
 Everything below is for engineers.
