@@ -6,7 +6,7 @@
 
 - **The problem.** If you need a work visa, most job boards waste your time: postings are stale, duplicated, or copied from other sites, and they rarely say who is eligible.
 - **What this does.** Every hour it reads job postings straight from companies' own career pages (never LinkedIn or Indeed), cleans them up, and works out the location, remote or on-site, role type, whether it is a new-grad role, years of experience asked for, and salary. Anyone can then search them through a free API.
-- **Status: in progress.** The crawler, the clean-up step and the API work and are tested (65 tests, run on every change). It runs on a local Kubernetes cluster today and is not hosted publicly yet.
+- **Status: in progress.** The crawler, the clean-up step and the API work and are tested (65 tests). It runs on a local Kubernetes cluster today and is not hosted publicly yet.
 - **Next.** Visa evidence for each employer from government records (US LCA and PERM filings, Canada LMIA), and what each posting says about sponsorship.
 
 Everything below is for engineers.
@@ -51,7 +51,5 @@ Environment: `GTJ_ADDR` (listen address, default `:8080`), `GTJ_BASE_URL` (used 
     make test       # needs Docker (testcontainers); on colima:
                     # export DOCKER_HOST=unix://$HOME/.colima/default/docker.sock
                     #        TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
-
-CI runs lint, a sqlc drift check (regenerated output must match the committed one), race tests, and a Docker image build.
 
 Eligibility information is not legal or immigration advice; always check the official source.
