@@ -1,14 +1,28 @@
 # global-talent-jobs
 
-Open job data for international job seekers — every posting comes with **evidence of whether you can actually be hired**: what the posting says about visas, and (coming next) what the employer has done according to government records (US LCA/PERM, Canada LMIA) plus official policy text for China.
+**An open database of job postings for international job seekers, with a free API.**
 
-- Crawls official company career boards (Greenhouse, Lever, Ashby) every hour — never LinkedIn/Indeed.
-- Free public API: 50 requests/day anonymously, 1,000/day with a free key.
+## In plain words
+
+- **The problem.** If you need a work visa, most job boards waste your time: postings are stale, duplicated, or copied from other sites, and they rarely say who is eligible.
+- **What this does.** Every hour it reads job postings straight from companies' own career pages (never LinkedIn or Indeed), cleans them up, and works out the location, remote or on-site, role type, whether it is a new-grad role, years of experience asked for, and salary. Anyone can then search them through a free API.
+- **Status: in progress.** The crawler, the clean-up step and the API work and are tested (65 tests, run on every change). It runs on a local Kubernetes cluster today and is not hosted publicly yet.
+- **Next.** Visa evidence for each employer from government records (US LCA and PERM filings, Canada LMIA), and what each posting says about sponsorship.
+
+Everything below is for engineers.
+
+## Technical summary
+
+- Crawls official company career boards (Greenhouse, Lever, Ashby) every hour as a sharded Kubernetes Indexed CronJob, with a circuit breaker per board and a rule that a job is only closed after complete reads stop showing it.
+- Public API with cursor pagination, ETags, per-IP and per-key daily quotas (50 requests/day anonymously, 1,000/day with a free key), and email-verified keys.
 - Go · Postgres · Kubernetes (k3s) · sqlc · GitHub Actions.
 
-## Try it
-    curl "https://<host>/v1/jobs?country=US&role=swe&hire_type=new_grad&limit=5"
-    curl -X POST https://<host>/v1/keys -d '{"email":"you@example.com"}'
+## API
+
+There is no public host yet. After `make k3d-up k3d-deploy` the API is on your own machine; replace `$HOST` with its address.
+
+    curl "$HOST/v1/jobs?country=US&role=swe&hire_type=new_grad&limit=5"
+    curl -X POST $HOST/v1/keys -d '{"email":"you@example.com"}'
 
 Send the key as `Authorization: Bearer <key>`. Keys are emailed for verification and shown once.
 
@@ -39,8 +53,5 @@ Environment: `GTJ_ADDR` (listen address, default `:8080`), `GTJ_BASE_URL` (used 
                     #        TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 
 CI runs lint, a sqlc drift check (regenerated output must match the committed one), race tests, and a Docker image build.
-
-## Design
-See `docs/superpowers/specs/2026-10-09-data-foundation-design.md`.
 
 Eligibility information is not legal or immigration advice; always check the official source.
