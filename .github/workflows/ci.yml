@@ -1,0 +1,30 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - uses: sqlc-dev/setup-sqlc@v4
+        with: {sqlc-version: "1.31.1"}
+      - name: sqlc output is up to date
+        run: sqlc generate && git diff --exit-code internal/store/db
+      - uses: golangci/golangci-lint-action@v8
+      - name: build
+        run: go build ./... && go vet ./...
+      - name: test
+        run: go test -race -count=1 ./...
+  image:
+    runs-on: ubuntu-24.04
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: build image
+        run: docker build --build-arg VERSION=${{ github.sha }} -t gtj:ci .

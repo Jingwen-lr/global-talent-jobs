@@ -6,7 +6,7 @@
 
 - **The problem.** If you need a work visa, most job boards waste your time: postings are stale, duplicated, or copied from other sites, and they rarely say who is eligible.
 - **What this does.** Every hour it reads job postings straight from companies' own career pages (never LinkedIn or Indeed), cleans them up, and works out the location, remote or on-site, role type, whether it is a new-grad role, years of experience asked for, and salary. Anyone can then search them through a free API.
-- **Status: in progress.** The crawler, the clean-up step and the API work and are tested (65 tests). It runs on a local Kubernetes cluster today and is not hosted publicly yet.
+- **Status: in progress.** The crawler, the clean-up step and the API work and are tested (65 tests, run on every change). It runs on a local Kubernetes cluster today and is not hosted publicly yet.
 - **Next.** Visa evidence for each employer from government records (US LCA and PERM filings, Canada LMIA), and what each posting says about sponsorship.
 
 Everything below is for engineers.
@@ -40,6 +40,8 @@ Send the key as `Authorization: Bearer <key>`. Keys are emailed for verification
 - `gtj api` serves the public API.
 
 Environment: `GTJ_ADDR` (listen address, default `:8080`), `GTJ_BASE_URL` (used in emailed verification links), `GTJ_SHARDS`, `GTJ_TRUST_PROXY=1` (behind a trusted proxy, rate limiting uses the rightmost `X-Forwarded-For` entry).
+
+CI runs lint, a sqlc drift check (regenerated output must match the committed one), race tests, and a Docker image build.
 
 ## Run locally
     brew install go sqlc k3d kubectl colima docker && colima start
